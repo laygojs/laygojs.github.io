@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Laygo - TypeScript Medallion Data Layers over Pluggable Engines</title>
+    <meta
+      name="description"
+      content="Laygo (@laygo/*) is a modular TypeScript library for building typed medallion data layers (bronze, silver, gold) over pluggable engines including DuckDB, PostgreSQL, pgvector, S3/GCS/SFTP/Local/Parquet files, and REST."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="container">
+        <nav aria-label="Primary">
+          <a class="brand" href="./">laygo<span>.js.org</span></a>
+          <div class="nav-links">
+            <a href="#quickstart">Quickstart</a>
+            <a href="#engines">Multi-Engine Parity</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#packages">Packages</a>
+            <a href="https://github.com/outputty/laygo">GitHub</a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero" style="border-top: none">
+        <span class="badge">TypeScript ESM &bull; Microkernel &amp; Pluggable Engines</span>
+        <h1>Typed medallion data layers in plain TypeScript</h1>
+        <p class="lead">
+          <strong>Laygo</strong> (<code>@laygo/*</code>) lets JavaScript and TypeScript teams build
+          incremental bronze, silver, and gold pipelines with end-to-end type safety, load-ID
+          lineage, schema validation, data tests, and one unified API across DuckDB, PostgreSQL,
+          pgvector, object storage files, and REST APIs.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#quickstart">Get Started</a>
+          <a class="btn btn-secondary" href="https://github.com/outputty/laygo">View Source on GitHub</a>
+          <a class="btn btn-secondary" href="https://github.com/laygojs">laygojs Organization</a>
+        </div>
+      </section>
+
+      <section id="highlights">
+        <h2>Core Capabilities</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Pluggable Microkernel</h3>
+            <p>
+              Every engine and runner is a classless, statically typed plugin stack built with
+              <code>definePlugin</code>. Compose only the capabilities your pipeline needs with
+              compile-time requirement and ordering checks.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Load-ID Lineage &amp; Incremental Catch-Up</h3>
+            <p>
+              Every committed load stamps a monotonic <code>_laygo_load_id</code>. Downstream models
+              follow upstream tables incrementally, deduplicate in SQL or Node.js, and resume cleanly
+              after failures.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Bring Your Own Schema Library</h3>
+            <p>
+              Stack <code>zodSchema</code>, <code>valibotSchema</code>, <code>arktypeSchema</code>,
+              or <code>typeboxSchema</code> directly onto any engine via
+              <code>@laygo/core/schema/*</code> with zero lock-in.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Rich Write Strategies &amp; Normalization</h3>
+            <p>
+              Ship append, replace, keyed upsert, insert-only, SCD Type 2, and SCD Type 3 models,
+              plus nested document normalization into child tables, in-database data tests, and
+              quarantine tables.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Native Files &amp; Parquet Stack</h3>
+            <p>
+              Write immutable JSONL, JSON, CSV, and pure-JS Parquet files with atomic manifest
+              commits across in-memory, local disk, S3/R2/MinIO, Google Cloud Storage, and SFTP.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Vector Search &amp; REST</h3>
+            <p>
+              Chunk, embed, index, and run filtered similarity search with <code>@laygo/pgvector</code>,
+              or ingest and write paginated REST endpoints with typed auth, retries, and rate limits
+              through <code>@laygo/rest</code>.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <h2>Quickstart</h2>
+        <p>Install the core microkernel, in-process runner, DuckDB engine, and a schema plugin:</p>
+        <pre><code>pnpm add @laygo/core @laygo/runner @laygo/kysely @laygo/duckdb @duckdb/node-api zod</code></pre>
+        <p>
+          Define a layer and an upserted model. Stacking <code>zodSchema</code> onto
+          <code>duckdbStack</code> turns Zod objects into typed tables with automatic
+          <code>_laygo_load_id</code> tracking:
+        </p>
+        <pre><code>import { z } from "zod";
+import { zodSchema } from "@laygo/core/schema/zod";
+import { duckdbStack } from "@laygo/duckdb";
+import { kyselyUpsert } from "@laygo/kysely";
+import { Runner } from "@laygo/runner";
+
+const customers = z.object({ id: z.int(), email: z.string() });
+const engine = duckdbStack.with(zodSchema).create();
+
+const layer = engine.layer("main").model("customers", customers, (m) =&gt;
+  m
+    .from(async () =&gt; [
+      { id: 1, email: "ada@x.io" },
+      { id: 2, email: "bob@x.io" },
+    ])
+    .strategy(kyselyUpsert, { key: "id" }),
+);
+
+await Runner.create().run(layer);
+const rows = await layer.tables.customers.rows();
+// [
+//   { id: 1, email: "ada@x.io", _laygo_load_id: "&lt;load 1&gt;" },
+//   { id: 2, email: "bob@x.io", _laygo_load_id: "&lt;load 1&gt;" }
+// ]
+
+await engine.close();</code></pre>
+      </section>
+
+      <section id="engines">
+        <h2>One Syntax Across Engines</h2>
+        <p>
+          Layers, models, schemas, validation, and cross-engine reads share the same fluent TypeScript
+          API across DuckDB, PostgreSQL, and Files (Local, S3, GCS, SFTP, or in-memory):
+        </p>
+        <pre><code>import { z } from "zod";
+import { zodSchema } from "@laygo/core/schema/zod";
+import { duckdbStack } from "@laygo/duckdb";
+import { filesAppend } from "@laygo/files";
+import { localFilesStack } from "@laygo/files-local";
+import { kyselyUpsert } from "@laygo/kysely";
+import { postgresStack } from "@laygo/postgres";
+import { Runner } from "@laygo/runner";
+
+const Event = z.object({ id: z.string(), payload: z.string() });
+
+const filesEngine = localFilesStack.with(zodSchema).create({ filesLocal: { dir: "./data" } });
+const bronze = filesEngine
+  .layer("bronze")
+  .model("events", Event, (m) =&gt; m.from(async () =&gt; []).strategy(filesAppend));
+
+const duckEngine = duckdbStack.with(zodSchema).create();
+const silver = duckEngine
+  .layer("silver")
+  .model("events", Event, (m) =&gt;
+    m.from(bronze.tables.events).strategy(kyselyUpsert, { key: "id" }),
+  );
+
+const pgEngine = postgresStack
+  .with(zodSchema)
+  .create({ postgres: { connectionString: process.env.DATABASE_URL! } });
+const gold = pgEngine
+  .layer("gold")
+  .model("events", Event, (m) =&gt;
+    m.from(silver.tables.events).strategy(kyselyUpsert, { key: "id" }),
+  );
+
+await Runner.create().run(gold); // cascades bronze -&gt; silver -&gt; gold</code></pre>
+      </section>
+
+      <section id="architecture">
+        <h2>Composable Plugin Architecture</h2>
+        <p>
+          Every runtime concern in Laygo &mdash; from SQL pushdown and transactions to custom
+          observability hooks &mdash; is a plain <code>definePlugin</code> object. Plugins declare
+          explicit <code>requires</code>, <code>hooks</code>, <code>instance</code>/<code>runState</code>,
+          and <code>implements</code>, so TypeScript enforces stack order and capability compatibility
+          at compile time.
+        </p>
+        <pre><code>import { definePlugin } from "@laygo/core/engine";
+import { Runner, runs } from "@laygo/runner";
+
+const auditLog = definePlugin({
+  name: "auditLog",
+  requires: { runs },
+  implements: {
+    runs: {
+      async after({ step }, next) {
+        const result = await next();
+        console.log("Committed:", step.node.id);
+        return result;
+      },
+    },
+  },
+});
+
+const runner = Runner.with(auditLog).create();</code></pre>
+      </section>
+
+      <section id="packages">
+        <h2>Packages</h2>
+        <p>
+          Laygo is structured as a modular ESM monorepo. Core packages are portable across Node.js
+          and browser/edge runtimes; engine drivers remain opt-in peer dependencies.
+        </p>
+        <ul class="pkg-list">
+          <li>
+            <span class="pkg-name"><code>@laygo/core</code></span>
+            <span class="pkg-desc">
+              Portable engine-agnostic microkernel (<code>Engine</code>, <code>definePlugin</code>,
+              domain plugins, column markers, and <code>./schema/*</code> subpaths for Zod, Valibot,
+              ArkType, and TypeBox).
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/plugin</code> &amp; <code>@laygo/fluent</code></span>
+            <span class="pkg-desc">
+              Classless typed plugin composition engine with compile-time dependency/ordering
+              verification and fluent method chaining.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/runner</code></span>
+            <span class="pkg-desc">
+              In-process <code>Runner</code> and DAG planner for cascading waves, commit groups,
+              abortable runs, and custom lifecycle plugins.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/kysely</code></span>
+            <span class="pkg-desc">
+              Shared Kysely-backed SQL engine core, SQL write strategies (append, replace, upsert,
+              insert-only, SCD2, SCD3), views, normalization, and catalog tracking.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/duckdb</code></span>
+            <span class="pkg-desc">
+              Native DuckDB engine plugin and <code>duckdbStack</code> over
+              <code>@duckdb/node-api</code> with bulk appender support.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/postgres</code> &amp; <code>@laygo/pgvector</code></span>
+            <span class="pkg-desc">
+              PostgreSQL engine, advisory locks, materialized views, <code>pgoutput</code> logical
+              replication CDC subpath, and pgvector chunking/embedding/HNSW similarity search.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/files</code> &amp; backends</span>
+            <span class="pkg-desc">
+              Manifest-versioned files engine with built-in JSONL/JSON/CSV codecs, external prefix
+              reads, plus <code>@laygo/files-local</code>, <code>@laygo/files-s3</code>,
+              <code>@laygo/files-gcs</code>, <code>@laygo/files-sftp</code>, and pure-JS
+              <code>@laygo/files-parquet</code>.
+            </span>
+          </li>
+          <li>
+            <span class="pkg-name"><code>@laygo/rest</code> &amp; <code>@laygo/pipeline</code></span>
+            <span class="pkg-desc">
+              Portable Fetch + JSONPath REST engine with auth, pagination, retries, and destination
+              writes, alongside async streaming pipeline utilities.
+            </span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-row">
+        <span>Laygo &mdash; TypeScript medallion data layers over pluggable engines.</span>
+        <span>
+          <a href="https://github.com/laygojs">github.com/laygojs</a> &middot;
+          <a href="https://github.com/outputty/laygo">Source Repository</a>
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>
