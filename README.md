@@ -4,4 +4,4 @@ Official website and documentation for **Laygo** (`@laygo/*`) - a TypeScript mon
 
 - Website: https://laygo.js.org
 - Organization: https://github.com/laygojs
-- Source repository: https://github.com/outputty/laygo
+- Source repository: https://github.com/laygojs/laygo
